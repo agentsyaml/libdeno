@@ -45,6 +45,10 @@ class AuditExceptionTests(unittest.TestCase):
                 ("zstd-safe", "7.2.4"), ("zstd-safe", "8.2.0"),
                 ("zstd-sys", "2.0.16+zstd.1.5.7"),
                 ("zstd-sys", "2.1.2"),
+                ("hickory-proto", "0.25.2"), ("hickory-proto", "0.26.2"),
+                ("hickory-resolver", "0.25.2"), ("hickory-resolver", "0.26.2"),
+                ("libsqlite3-sys", "0.38.2"), ("libsqlite3-sys", "0.39.0"),
+                ("heapless", "0.8.0"), ("heapless", "0.9.4"),
             ],
             date(2026, 11, 16),
         )
@@ -94,6 +98,10 @@ class AuditExceptionTests(unittest.TestCase):
                 ("zstd", "0.14.3"),
                 ("zstd-safe", "8.2.0"),
                 ("zstd-sys", "2.1.2"),
+                ("hickory-proto", "0.26.2"),
+                ("hickory-resolver", "0.26.2"),
+                ("libsqlite3-sys", "0.39.0"),
+                ("heapless", "0.9.4"),
             ],
             date(2027, 12, 31),
         )
