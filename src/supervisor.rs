@@ -1097,8 +1097,8 @@ impl SupervisorToken {
 
     pub(crate) fn authenticate(&self, candidate: &[u8]) -> bool {
         let mut difference = (candidate.len() != self.0.len()) as u8;
-        for index in 0..self.0.len() {
-            difference |= self.0[index] ^ candidate.get(index).copied().unwrap_or_default();
+        for (index, expected) in self.0.iter().enumerate() {
+            difference |= expected ^ candidate.get(index).copied().unwrap_or_default();
         }
         difference == 0
     }
