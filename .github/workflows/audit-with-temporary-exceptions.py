@@ -4,6 +4,7 @@
 import argparse
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -126,7 +127,31 @@ EXCEPTIONS = (
             "fixes are in 0.9.4"
         ),
     ),
+    Exception(
+        package="curve25519-dalek",
+        version="4.1.3",
+        advisories=("RUSTSEC-2026-0620",),
+        expires=date(2027, 1, 31),
+        reason=(
+            "deno_crypto 0.274.0 and ed25519-dalek 2.2.0 pin 4.1.3; the fix "
+            "needs 5.1.0 and ed25519-dalek 3.x, which Deno 2.9.8 does not use. "
+            "The AVX-512 backend that carries the bug only builds on nightly"
+        ),
+    ),
 )
+
+
+# cargo-audit has no per-crate yank exception. A pin is listed here only when
+# no other version of it can be selected from the Deno stack.
+YANKED_EXCEPTIONS = {("hipstr", "0.6.0")}
+
+
+def relay(result: subprocess.CompletedProcess) -> None:
+    """Print a captured cargo-audit run, keeping its stdout and stderr apart."""
+    if result.stdout:
+        print(result.stdout, end="")
+    if result.stderr:
+        print(result.stderr, end="", file=sys.stderr)
 
 
 def audit(lockfile: Path, today: date | None = None) -> int:
@@ -160,7 +185,58 @@ def audit(lockfile: Path, today: date | None = None) -> int:
     command = ["cargo", "audit", "--deny", "warnings", "--file", str(lockfile)]
     for advisory in ignored:
         command.extend(("--ignore", advisory))
-    return subprocess.run(command, check=False).returncode
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode == 0:
+        relay(result)
+        return 0
+    # A yank is not an advisory, so --ignore cannot exempt it. Retry with yank
+    # checks off: when the tree is otherwise clean, the only complaint was a
+    # yanked pin, and that pin must appear in YANKED_EXCEPTIONS.
+    without_yanked = subprocess.run(
+        [*command, "--no-yanked"], check=False, capture_output=True, text=True
+    )
+    if without_yanked.returncode != 0:
+        relay(result)
+        return without_yanked.returncode
+    report = subprocess.run(
+        [
+            "cargo", "audit", "--json", "--file", str(lockfile),
+            *[item for advisory in ignored for item in ("--ignore", advisory)],
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    try:
+        yanked = json.loads(report.stdout).get("warnings", {}).get("yanked", [])
+    except json.JSONDecodeError:
+        print("could not read the cargo-audit yanked report", file=sys.stderr)
+        return 1
+    if not yanked:
+        print(
+            "the audit failed only with yank checks off, but the report names "
+            "no yanked crate",
+            file=sys.stderr,
+        )
+        return 1
+    unexpected = [
+        f"{warning['package']['name']} {warning['package']['version']}"
+        for warning in yanked
+        if (warning["package"]["name"], warning["package"]["version"])
+        not in YANKED_EXCEPTIONS
+    ]
+    if unexpected:
+        print(
+            "yanked crates without an exception: " + ", ".join(unexpected),
+            file=sys.stderr,
+        )
+        return 1
+    print(
+        "WARNING: allowing the yanked pin(s) "
+        + ", ".join(f"{name} {version}" for name, version in sorted(YANKED_EXCEPTIONS))
+        + "; no other version is selectable from the Deno stack."
+    )
+    return 0
 
 
 def main() -> int:

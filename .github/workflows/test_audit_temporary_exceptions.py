@@ -1,5 +1,6 @@
 import importlib.util
 from datetime import date
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -49,6 +50,7 @@ class AuditExceptionTests(unittest.TestCase):
                 ("hickory-resolver", "0.25.2"), ("hickory-resolver", "0.26.2"),
                 ("libsqlite3-sys", "0.38.2"), ("libsqlite3-sys", "0.39.0"),
                 ("heapless", "0.8.0"), ("heapless", "0.9.4"),
+                ("curve25519-dalek", "4.1.3"), ("curve25519-dalek", "5.1.0"),
             ],
             date(2026, 11, 16),
         )
@@ -102,12 +104,42 @@ class AuditExceptionTests(unittest.TestCase):
                 ("hickory-resolver", "0.26.2"),
                 ("libsqlite3-sys", "0.39.0"),
                 ("heapless", "0.9.4"),
+                ("curve25519-dalek", "5.1.0"),
             ],
             date(2027, 12, 31),
         )
         with patch.object(AUDIT.subprocess, "run", return_value=subprocess.CompletedProcess([], 17)) as run:
             self.assertEqual(AUDIT.audit(lock, date(2027, 12, 31)), 17)
         self.assertEqual(self.ignored(run), [])
+
+    def yanked_runs(self, name, version):
+        report = json.dumps(
+            {"warnings": {"yanked": [{"package": {"name": name, "version": version}}]}}
+        )
+        return [
+            subprocess.CompletedProcess([], 1, stdout="", stderr="error: 1 denied warning found!"),
+            subprocess.CompletedProcess([], 0, stdout="", stderr=""),
+            subprocess.CompletedProcess([], 1, stdout=report, stderr=""),
+        ]
+
+    def test_a_yanked_pin_is_allowed_only_when_listed(self):
+        lock = self.audit_lock([("hipstr", "0.6.0")], date(2026, 11, 16))
+        with patch.object(AUDIT.subprocess, "run", side_effect=self.yanked_runs("hipstr", "0.6.0")):
+            self.assertEqual(AUDIT.audit(lock, date(2026, 11, 16)), 0)
+
+    def test_another_yanked_crate_still_fails(self):
+        lock = self.audit_lock([("hipstr", "0.6.0")], date(2026, 11, 16))
+        with patch.object(AUDIT.subprocess, "run", side_effect=self.yanked_runs("other", "1.0.0")):
+            self.assertEqual(AUDIT.audit(lock, date(2026, 11, 16)), 1)
+
+    def test_a_clean_tree_with_a_yank_still_reports_real_failures(self):
+        lock = self.audit_lock([("hipstr", "0.6.0")], date(2026, 11, 16))
+        runs = [
+            subprocess.CompletedProcess([], 1, stdout="", stderr="vulnerability"),
+            subprocess.CompletedProcess([], 1, stdout="", stderr="vulnerability"),
+        ]
+        with patch.object(AUDIT.subprocess, "run", side_effect=runs):
+            self.assertEqual(AUDIT.audit(lock, date(2026, 11, 16)), 1)
 
 
 if __name__ == "__main__":

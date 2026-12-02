@@ -35,11 +35,16 @@ breaking changes are highlighted per release with migration notes.
   `quinn-udp` 0.5.16 (RUSTSEC-2026-0538), and `libz-sys` 1.1.33
   (RUSTSEC-2026-0544). `lcms2` and `lcms2-sys` move to 6.3.0 and 4.2.0, leaving
   a yanked release.
-- Four advisories reachable only through the pinned Deno crates are recorded
+- Six advisories reachable only through the pinned Deno crates are recorded
   with dated exceptions instead of being silently ignored: `hickory-proto` and
-  `hickory-resolver` 0.25.2, `libsqlite3-sys` 0.38.2, and `heapless` 0.8.0.
+  `hickory-resolver` 0.25.2, `libsqlite3-sys` 0.38.2, `heapless` 0.8.0, and
+  `curve25519-dalek` 4.1.3. The last one affects an AVX-512 backend that only
+  nightly builds compile, so the stable builds shipped here do not contain it.
   [SECURITY.md](SECURITY.md) lists the affected paths, what a host is exposed
   to, and the version that lifts each exception.
+- `hipstr` 0.6.0 is both unsound (RUSTSEC-2026-0619) and yanked; the Deno stack
+  can only select it through `capacity_builder` 0.5.0. The audit wrapper now
+  accepts that exact yanked pin and still fails on any other yanked crate.
 - Deno 2.9.8 carries upstream fixes of its own: N-API `DataView` bounds
   checking, distrust of the compromised eMudhra certificate authorities, npm
   package link-name validation, op-context lifetime during isolate disposal,
