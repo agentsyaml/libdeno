@@ -150,6 +150,8 @@ fixes flow into the tree.
 | RUSTSEC-2026-0514 | hickory-resolver 0.25.2 | `lookup` returned records that failed DNSSEC validation; fixed `>= 0.26.2` | [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0514) |
 | RUSTSEC-2026-0459 | libsqlite3-sys 0.38.2 | Bundled SQLite < 3.54.0 can return uninitialized page-cache memory; fixed in 0.39.0, which needs `rusqlite` 0.41 | [CVE-2026-119375](https://nvd.nist.gov/vuln/detail/CVE-2026-119375) |
 | RUSTSEC-2026-0574 … -0582 | heapless 0.8.0 | Unsound collection APIs (use-after-free, inconsistent state, broken invariants); fixed `>= 0.9.4` — `faster-hex` in `deno_kv` pins 0.8 | [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0574) |
+| RUSTSEC-2026-0620 | curve25519-dalek 4.1.3 | AVX-512 backend returns incorrect scalar multiplications; affects `1.1.0–5.0.0`, fixed `>= 5.1.0`, which needs `ed25519-dalek` 3.x — Deno 2.9.8 pins 4.1.3 | [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0620) |
+| RUSTSEC-2026-0619 | hipstr 0.6.0 | Informational: `Local` (`Rc`) backed strings implement `Send`, allowing data races from safe code; fixed `>= 0.8.1`. `capacity_builder` 0.5.0 pins `hipstr ^0.6` for `deno_ast`, and no 0.6.x fix exists. The release is also yanked | [rustsec.org](https://rustsec.org/advisories/RUSTSEC-2026-0619) |
 
 The CI wrapper (`audit-with-temporary-exceptions.py`) applies time-limited
 exceptions, each only while its exact pinned version is in the lockfile:
@@ -163,6 +165,7 @@ exceptions, each only while its exact pinned version is in the lockfile:
 | hickory-resolver 0.25.2 | RUSTSEC-2026-0514 | 2027-01-31 |
 | libsqlite3-sys 0.38.2 | RUSTSEC-2026-0459 | 2027-01-31 |
 | heapless 0.8.0 | RUSTSEC-2026-0574 … -0582 | 2027-01-31 |
+| curve25519-dalek 4.1.3 | RUSTSEC-2026-0620 | 2027-01-31 |
 
 On or after an expiry date the wrapper fails the audit instead of ignoring the
 advisory; other audit findings remain fatal throughout. These are real risks:
@@ -176,7 +179,14 @@ returned when a crafted database is opened with a sibling `-wal`; the heapless
 entries are unsound collection APIs reached through `faster-hex` inside
 `deno_kv`. Remove each exception as soon as an upstream Deno update moves past
 the pinned version (rustls >=0.23.46, crypto-bigint >=0.7.6, hickory >=0.26.2,
-rusqlite >=0.41, heapless >=0.9.4). The accepted zstd risks include
+rusqlite >=0.41, heapless >=0.9.4, curve25519-dalek >=5.1.0 with
+`ed25519-dalek` 3.x). The curve25519-dalek backend that carries the bug is only
+compiled on nightly with AVX-512 runtime selection, so stable builds — the
+toolchain this crate ships — do not contain it.
+
+`hipstr` 0.6.0 is yanked as well as unsound. cargo-audit has no per-crate yank
+exception, so the wrapper accepts exactly that pin and fails on any other
+yanked crate in the lockfile. The accepted zstd risks include
 memory-safety defects in
 streaming/seekable APIs and a WebAssembly allocator-shim corruption on allocation
 failure; they are not fixed locally. Deno node 0.198.0 pins this chain, and
@@ -187,8 +197,9 @@ Remove this exception when upstream Deno selects zstd >=0.14.3, zstd-safe
 Informational (no vulnerability): bincode 1.x (RUSTSEC-2025-0141),
 rustls-pemfile (RUSTSEC-2025-0134), smartstring (RUSTSEC-2026-0249), paste
 (RUSTSEC-2024-0436), chrono 0.4 (RUSTSEC-2026-0543) — all unmaintained;
-rand 0.8 (RUSTSEC-2026-0097) — unsound, no fix. All are deno-stack transitive
-dependencies; libdeno cannot replace them.
+rand 0.8 (RUSTSEC-2026-0097) — unsound, no fix; hipstr 0.6.0 (RUSTSEC-2026-0619)
+— unsound, fixed in 0.8.1. All are deno-stack transitive dependencies; libdeno
+cannot replace them.
 
 Separately, **rusty_v8** (the V8 binding) rolls continuously: the exact V8
 version shipped in a given libdeno release depends on the
